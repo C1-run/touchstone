@@ -37,6 +37,31 @@ rules, and a test vector you can check with `shasum` alone are in
 - A **change** is a new version whose `brief.md` carries the previous hash. The
   link is inside the manifest, so it is covered by the change's own signature.
 
+## Where this sits next to projects with real stars
+
+Star counts from the GitHub REST API, captured **2026-12-09 18:40 GMT+8**. They
+measure attention, not technical merit; the comparison below is about what the
+projects actually do, as described in their own READMEs.
+
+| Project (stars) | What it actually does | Where Touchstone is weaker | Where Touchstone differs |
+| --- | --- | --- | --- |
+| [github/spec-kit](https://github.com/github/spec-kit) **(154,692)** | Spec-driven development with a coding agent: constitution → specify → plan → tasks → implement → converge; plus bug-fix and idea-assessment processes, extensions, presets, catalogs | Much weaker: no agent integration, no templates, no workflows, no community catalog, no docs site. It solves the "scoped thinking before code" problem far better. | Spec Kit artifacts are editable Markdown; Touchstone hashes three files, puts the quote inside the hash, and requires a new signature when anything changes. |
+| [Fission-AI/OpenSpec](https://github.com/Fission-AI/OpenSpec) **(76,743)** | "Agree before you build": each change is a folder with `proposal.md` / `specs/` / `design.md` / `tasks.md`; 30+ agent integrations, dashboard, beta Stores | Much weaker: one CLI, no agents, no dashboard, no stores, no telemetry, no 30-tool ecosystem. Its change-folder shape is the one ours most resembles. | No buyer key, no hash lock, no chain signature in OpenSpec. A change there is a workflow; here it is a signed version. |
+| [git/git](https://github.com/git/git) **(64,686)** | Signed commits and tags; `ssh-keygen -Y sign` signs arbitrary files. The cryptography is already installed on most machines | Weaker: git is everywhere, needs no new binary, and carries an SSH/GPG identity story. We cannot claim novelty in the signing primitive. | Git signs whatever filename you point at; Touchstone defines **which** three files constitute the agreement, who may sign (operator/buyer), and that each version's hash is carried inside the next one. |
+| [docusealco/docuseal](https://github.com/docusealco/docuseal) **(19,301)** | Open-source DocuSign: create, fill and sign digital documents, with an audit trail and a server UI | Much weaker on the legal/UX side: no identity binding, no qualified certificate, no document templates, no audit UI. Under eIDAS both are at best simple electronic signatures. | Buyer needs no account and no server: one offline HTML file signs a hash with WebCrypto. It is evidence of agreed bytes, not a contract. |
+| [open-policy-agent/opa](https://github.com/open-policy-agent/opa) **(12,577)** | General-purpose policy engine (Rego) used at runtime | Not comparable in capability: we do not evaluate policy at all. | Different layer entirely: OPA answers "is this request allowed?"; Touchstone answers "did these two parties sign these bytes?" |
+| [sigstore/cosign](https://github.com/sigstore/cosign) **(6,511)** | Keyless code signing and a transparency log for containers and binaries | Weaker: no OIDC keyless identity, no transparency log, no registry/Kubernetes ecosystem, no foundation behind it. | Signs an agreement between two people instead of a build artifact. Fully offline, no service, no log to trust. |
+| [slsa-framework/slsa](https://github.com/slsa-framework/slsa) **(1,979)** / [in-toto/in-toto](https://github.com/in-toto/in-toto) **(1,064)** | Supply-chain provenance levels and a signed-step integrity framework | Weaker: no standard, no tooling, no adopters. Our chain covers a scope, not a software supply chain. | A three-file hash chain you can check with `shasum`, rather than a framework requiring producers, consumers and layout metadata. |
+
+The honest summary: **within this set, Touchstone is stronger at exactly one
+thing** — a scope hash that includes the price, a buyer co-signature made in an
+offline browser page, and a version chain where each link is covered by its own
+signature. It is weaker at everything else: authoring UX, agent integration,
+identity, ecosystem, and legal weight. None of the projects above implements
+that exact scope-hash + buyer-co-signature + per-version-chain combination;
+that is a narrow format gap, not a market. Our own repository had **0 stars** at
+the same capture — at this scale ±1 star is noise either way.
+
 ## Try it
 
 ```sh
@@ -203,13 +228,15 @@ in this artifact. It cannot be run with this binary and is not a supported path.
 
 ## Why this is not a product
 
-Kept here because it is the most useful conclusion in this repository:
+Kept here because it is the most useful conclusion in this repository — the
+table above makes the same point with projects that have real adoption:
 
-- **The category is occupied by cheaper things.** At least three live tools —
-  Fenscope, ScopeCtrl, Crept — pitch an AI-drafted change order in about a
-  minute with zero setup. This one needs a CLI, a keypair, and an approvals
-  directory. Their existence and positioning were checked in December 2026;
-  their traction was not.
+- **The category is occupied by cheaper things.** Spec Kit and OpenSpec make
+  scope and change authoring a solved problem for people already using coding
+  agents; Fenscope, ScopeCtrl, and Crept do the same for one-minute change
+  orders with zero setup. This needs a CLI, a keypair, and an approvals
+  directory. The latter three were checked for existence and positioning in
+  December 2026; their traction was not.
 - **The layer above is occupied too.** in-toto/SLSA own software supply chains;
   Hedera ProveAI, EQTY Lab, and zCloak's Agent Trust Protocol own cryptographic
   proof of agent actions. Their buyer is enterprise security, not a CLI user.
