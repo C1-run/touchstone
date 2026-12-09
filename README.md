@@ -39,9 +39,12 @@ rules, and a test vector you can check with `shasum` alone are in
 
 ## Where this sits next to projects with real stars
 
-Star counts from the GitHub REST API, captured **2026-12-09 18:40 GMT+8**. They
-measure attention, not technical merit; the comparison below is about what the
-projects actually do, as described in their own READMEs.
+Star counts from `GET https://api.github.com/repos/{owner}/{repo}`, captured
+**2026-12-09 18:40 GMT+8**; you can re-run that call yourself. They measure
+attention, not technical merit; the comparison below is about what the projects
+actually do, as described in their own READMEs. OPA and cosign were deliberately
+left out: policy evaluation and container signing are different problems, and
+putting them in the same table made the comparison weaker, not stronger.
 
 | Project (stars) | What it actually does | Where Touchstone is weaker | Where Touchstone differs |
 | --- | --- | --- | --- |
@@ -49,8 +52,6 @@ projects actually do, as described in their own READMEs.
 | [Fission-AI/OpenSpec](https://github.com/Fission-AI/OpenSpec) **(76,743)** | "Agree before you build": each change is a folder with `proposal.md` / `specs/` / `design.md` / `tasks.md`; 30+ agent integrations, dashboard, beta Stores | Much weaker: one CLI, no agents, no dashboard, no stores, no telemetry, no 30-tool ecosystem. Its change-folder shape is the one ours most resembles. | No buyer key, no hash lock, no chain signature in OpenSpec. A change there is a workflow; here it is a signed version. |
 | [git/git](https://github.com/git/git) **(64,686)** | Signed commits and tags; `ssh-keygen -Y sign` signs arbitrary files. The cryptography is already installed on most machines | Weaker: git is everywhere, needs no new binary, and carries an SSH/GPG identity story. We cannot claim novelty in the signing primitive. | Git signs whatever filename you point at; Touchstone defines **which** three files constitute the agreement, who may sign (operator/buyer), and that each version's hash is carried inside the next one. |
 | [docusealco/docuseal](https://github.com/docusealco/docuseal) **(19,301)** | Open-source DocuSign: create, fill and sign digital documents, with an audit trail and a server UI | Much weaker on the legal/UX side: no identity binding, no qualified certificate, no document templates, no audit UI. Under eIDAS both are at best simple electronic signatures. | Buyer needs no account and no server: one offline HTML file signs a hash with WebCrypto. It is evidence of agreed bytes, not a contract. |
-| [open-policy-agent/opa](https://github.com/open-policy-agent/opa) **(12,577)** | General-purpose policy engine (Rego) used at runtime | Not comparable in capability: we do not evaluate policy at all. | Different layer entirely: OPA answers "is this request allowed?"; Touchstone answers "did these two parties sign these bytes?" |
-| [sigstore/cosign](https://github.com/sigstore/cosign) **(6,511)** | Keyless code signing and a transparency log for containers and binaries | Weaker: no OIDC keyless identity, no transparency log, no registry/Kubernetes ecosystem, no foundation behind it. | Signs an agreement between two people instead of a build artifact. Fully offline, no service, no log to trust. |
 | [slsa-framework/slsa](https://github.com/slsa-framework/slsa) **(1,979)** / [in-toto/in-toto](https://github.com/in-toto/in-toto) **(1,064)** | Supply-chain provenance levels and a signed-step integrity framework | Weaker: no standard, no tooling, no adopters. Our chain covers a scope, not a software supply chain. | A three-file hash chain you can check with `shasum`, rather than a framework requiring producers, consumers and layout metadata. |
 
 The honest summary: **within this set, Touchstone is stronger at exactly one
@@ -61,6 +62,32 @@ identity, ecosystem, and legal weight. None of the projects above implements
 that exact scope-hash + buyer-co-signature + per-version-chain combination;
 that is a narrow format gap, not a market. Our own repository had **0 stars** at
 the same capture — at this scale ±1 star is noise either way.
+
+## Who this is for
+
+**No audience below is a proven buyer.** GitHub API on 2026-12-09 18:53 GMT+8:
+0 stars, 0 forks, 0 issues, no releases. Everything here is a hypothesis about
+where to test, not evidence of demand.
+
+- **Most plausible users: teams running coding agents, and the operators who
+  govern them.** A human signs the scope before an agent run; `check` can be run
+  afterwards as a receipt. The approver can be an internal tech lead, so this
+  does not require a client to agree to sign. Treat them as users or
+  integrators, not as demonstrated payers.
+- **Cheapest place to get real runs: an operator dogfooding with agents.** But
+  signing as both operator and buyer proves nothing — a second approver with a
+  different key is required for the buyer check to mean anything.
+- **Weak: freelancers.** Email plus a written change order covers most of it.
+  The one honest pitch is that the price is inside the hash, so the format also
+  protects the client from price creep.
+- **Wrong half: accelerators, venture builders, VCs.** Their interesting
+  question is idea quality; `prescreen` only checks completeness. Claude (AI,
+  cloud sandbox) confirmed on 2026-12-09 that it returns `proceed` even when
+  every intake field is `...`, given two dated evidence items (one supporting,
+  one opposing) and confidence 4/5. Do not present it as idea screening.
+- **Not for anyone expecting delivery enforcement.** See the limits below:
+  `forbidden_paths` is recorded, not enforced, and nothing diffs a deliverable
+  against a scope.
 
 ## Try it
 
@@ -226,6 +253,9 @@ in this artifact. It cannot be run with this binary and is not a supported path.
   not changed since it was signed.
 - **It does not verify identity.** `key_id` is a fingerprint, not a person.
 - **It does not hash attachments.** See "What the signature actually covers".
+- **It does not enforce the scope.** `forbidden_paths` is written into the
+  signed brief; nothing stops a build from touching those paths, and no diff is
+  compared to the scope. A team wanting enforcement must supply that check.
 - **It does not run code, deploy, or call an LLM.**
 
 ## Why this is not a product
@@ -239,9 +269,11 @@ table above makes the same point with projects that have real adoption:
   orders with zero setup. This needs a CLI, a keypair, and an approvals
   directory. The latter three were checked for existence and positioning in
   December 2026; their traction was not.
-- **The layer above is occupied too.** in-toto/SLSA own software supply chains;
-  Hedera ProveAI, EQTY Lab, and zCloak's Agent Trust Protocol own cryptographic
-  proof of agent actions. Their buyer is enterprise security, not a CLI user.
+- **The layer above is occupied too.** in-toto and SLSA own software supply
+  chains, with real standards and tooling. Other enterprise attestation
+  products exist, but none are named here: their names could not be verified
+  from a citable source during this pass. Their buyer is enterprise security,
+  not a CLI user.
 - **Cryptographic strength is not legal strength.** Under eIDAS this is at best
   a simple electronic signature: no identity binding, no qualified
   certificate — the same tier as clicking "I agree" in DocuSign, and harder to
@@ -254,21 +286,24 @@ table above makes the same point with projects that have real adoption:
 
 ## Status and stop condition
 
-Version 0.1.0. **29 tests** — 21 protocol tests in `core/tests/`, 6 unit tests
-in `core/src`, 2 buyer-page tests in `cli/tests/`; there are no doc tests.
-`cargo clippy --workspace --all-targets -- -D warnings` and
-`cargo fmt --all -- --check` are clean. Dependencies: `serde`, `serde_json`,
-`sha2`, `ed25519-dalek`; CLI parsing, hex, and RFC 3339 are implemented locally.
+Version 0.1.0. One authoritative test run, `cargo test --workspace` on
+**2026-12-09 18:50 GMT+8**: **29 passed, 0 failed** — 21 protocol tests in
+`core/tests/`, 6 unit tests in `core/src`, 2 buyer-page tests in `cli/tests/`;
+no doc tests. `cargo clippy --workspace --all-targets -- -D warnings` and
+`cargo fmt --all -- --check` were clean in the same run. Dependencies: `serde`,
+`serde_json`, `sha2`, `ed25519-dalek`; CLI parsing, hex, and RFC 3339 are
+implemented locally. Earlier reports of 26 and 28 tests described older
+revisions of the same day; they are superseded by the number above.
 
-**Verification record (2026-12-09):** an independent reviewer built and ran the
-repository on Linux — 26/26 tests passed at that revision, clippy clean, README
-commands executed verbatim, the `cargo install --git` line worked, and the §9
-test vector matched. On macOS, the CLI was run end-to-end through a browser
-co-signature and a version chain as shown above; the `cargo install --git` line
-was re-checked after the changes below and `scope freeze --no-prescreen` ran
-from the installed binary. The suite grew to 29 tests when the prescreen opt-out
-and the fixed approval-signature vector were added that day. The implementation and documentation were produced with AI
-assistance and reviewed and verified by the author.
+**Verification record (2026-12-09).** All verification so far was done by AI
+agents, not by an independent human: Claude (AI) in a cloud sandbox built the
+repository on Linux and executed the README commands, the `cargo install --git`
+line, and the §9 test vector; this assistant ran the macOS end-to-end flow
+shown above — browser co-signature, version chain, installed binary, and both
+SPEC vectors. The 2026-12-09 signature vector was generated with Node's
+standard-library Ed25519 implementation. The implementation and documentation
+were produced with AI assistance. Nobody outside this project has reported an
+independent reproduction.
 
 A format lives or dies by adoption, not by stars or revenue. **Sixty days after
 publication: if there is no external reimplementation, no issue from anyone
