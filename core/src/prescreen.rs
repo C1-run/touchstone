@@ -97,6 +97,19 @@ pub fn prescreen(intake: &Intake, evidence: &[Evidence]) -> Decision {
     d
 }
 
+/// Explicit opt-out used by `scope freeze --no-prescreen`. The verdict says
+/// "skipped", never "proceed": a bypass must not be mistaken for a positive
+/// screening result. `record()` still binds the intake and evidence bytes into
+/// `decision.json`, so the opt-out cannot be forged without changing the record.
+pub fn prescreen_skipped() -> Decision {
+    Decision {
+        verdict: "skipped".to_string(),
+        scorecard: vec!["prescreen: skipped by explicit --no-prescreen".to_string()],
+        blocking_questions: Vec::new(),
+        revisit: "none".to_string(),
+    }
+}
+
 pub fn render_decision(slug: &str, intake: &Intake, evidence: &[Evidence], d: &Decision) -> String {
     let mut out = String::new();
     out.push_str(&format!(

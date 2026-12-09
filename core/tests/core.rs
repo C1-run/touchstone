@@ -176,7 +176,7 @@ fn policy<'a>(
 }
 
 fn approve_v1(root: &Path, slug: &str, key: &KeySet) -> String {
-    let hash = freeze_scope(root, slug).unwrap();
+    let hash = freeze_scope(root, slug, false).unwrap();
     approve_scope(
         root,
         slug,
@@ -300,6 +300,90 @@ fn decision_tamper() {
     approve_v1(root.path(), &slug, &key);
     let mut d = read_decision_record(root.path(), &slug).unwrap();
     d.inputs_hash = "0".repeat(64);
+    write_decision_record(root.path(), &slug, &d).unwrap();
+    let p = policy(Some(&key.2), &key.3, None, "");
+    let err = check_scope(root.path(), &slug, &p).unwrap_err();
+    assert!(err.contains("decision.json"), "{}", err);
+}
+
+#[test]
+fn no_prescreen_freeze_is_explicit_and_verifiable() {
+    // A first-time user who only wants to sign a scope should not have to fill
+    // in buyer research fields. The opt-out must be visible in decision.json,
+    // never laundered into a "proceed" verdict.
+    let root = TempDir::new("no-prescreen");
+    let slug = "acme".to_string();
+    fs::create_dir_all(engagement_dir(root.path(), &slug)).unwrap();
+    write_intake(
+        root.path(),
+        &Intake {
+            slug: slug.clone(),
+            ..Intake::default()
+        },
+    )
+    .unwrap();
+    write_atomic(&evidence_path(root.path(), &slug), b"", 0o644).unwrap();
+    write_scope(root.path(), &slug, &good_scope()).unwrap();
+
+    assert!(freeze_scope(root.path(), &slug, false).is_err());
+
+    let key = test_key();
+    let hash = freeze_scope(root.path(), &slug, true).unwrap();
+    assert_eq!(
+        read_decision_record(root.path(), &slug).unwrap().verdict,
+        "skipped"
+    );
+    approve_scope(
+        root.path(),
+        &slug,
+        "v1",
+        "operator",
+        "C1 operator",
+        "2026-12-08T10:00:00Z",
+        &hash,
+        Some(&key.0),
+        &key.1,
+        false,
+    )
+    .unwrap();
+    let p = policy(Some(&key.2), &key.3, None, "");
+    let lines = check_scope(root.path(), &slug, &p).unwrap();
+    assert!(lines.iter().any(|l| l.contains("decision: skipped")));
+}
+
+#[test]
+fn skipped_decision_cannot_be_forged_into_proceed() {
+    let root = TempDir::new("forged-skip");
+    let slug = "acme".to_string();
+    fs::create_dir_all(engagement_dir(root.path(), &slug)).unwrap();
+    write_intake(
+        root.path(),
+        &Intake {
+            slug: slug.clone(),
+            ..Intake::default()
+        },
+    )
+    .unwrap();
+    write_atomic(&evidence_path(root.path(), &slug), b"", 0o644).unwrap();
+    write_scope(root.path(), &slug, &good_scope()).unwrap();
+    let key = test_key();
+    let hash = freeze_scope(root.path(), &slug, true).unwrap();
+    approve_scope(
+        root.path(),
+        &slug,
+        "v1",
+        "operator",
+        "C1 operator",
+        "2026-12-08T10:00:00Z",
+        &hash,
+        Some(&key.0),
+        &key.1,
+        false,
+    )
+    .unwrap();
+
+    let mut d = read_decision_record(root.path(), &slug).unwrap();
+    d.verdict = "proceed".to_string();
     write_decision_record(root.path(), &slug, &d).unwrap();
     let p = policy(Some(&key.2), &key.3, None, "");
     let err = check_scope(root.path(), &slug, &p).unwrap_err();
@@ -552,7 +636,7 @@ fn approval_time_in_the_future_is_rejected() {
 
     let (root, slug) = setup();
     let key = test_key();
-    let hash = freeze_scope(root.path(), &slug).unwrap();
+    let hash = freeze_scope(root.path(), &slug, false).unwrap();
     let err = approve_scope(
         root.path(),
         &slug,
@@ -620,7 +704,7 @@ fn quote_is_rendered_into_the_signed_brief() {
     let mut scope = good_scope();
     scope.quote = Some(good_quote());
     write_scope(root.path(), &slug, &scope).unwrap();
-    let hash = freeze_scope(root.path(), &slug).unwrap();
+    let hash = freeze_scope(root.path(), &slug, false).unwrap();
 
     let dir = version_dir(root.path(), &slug, "v1").unwrap();
     let brief = fs::read_to_string(dir.join("brief.md")).unwrap();
@@ -644,7 +728,7 @@ fn changing_the_price_changes_the_hash() {
     let mut a = good_scope();
     a.quote = Some(good_quote());
     write_scope(root_a.path(), &slug, &a).unwrap();
-    let hash_a = freeze_scope(root_a.path(), &slug).unwrap();
+    let hash_a = freeze_scope(root_a.path(), &slug, false).unwrap();
 
     let (root_b, slug_b) = setup();
     let mut b = good_scope();
@@ -654,7 +738,7 @@ fn changing_the_price_changes_the_hash() {
     quote.total = "1225.00".to_string();
     b.quote = Some(quote);
     write_scope(root_b.path(), &slug_b, &b).unwrap();
-    let hash_b = freeze_scope(root_b.path(), &slug_b).unwrap();
+    let hash_b = freeze_scope(root_b.path(), &slug_b, false).unwrap();
 
     assert_ne!(hash_a, hash_b, "a different price must not share a hash");
 }

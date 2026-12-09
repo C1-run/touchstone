@@ -1,60 +1,140 @@
 # Touchstone
 
-**This is a protocol and a reference implementation, not a product.** It is
-published so that the format can be checked, reimplemented, and argued with. It
-is not for sale, it has no pricing page, and there is no plan to add one.
+**A scope-signing protocol and its reference implementation. Not a product.**
+
+> Your client asks for "one more small thing" after the call. Can you show
+> exactly which bytes were agreed to — including the price — and prove nothing
+> changed since?
+
+This is what `check` prints on a real engagement (recorded 2026-12-09):
+
+```sh
+$ touchstone check acme --pubkey op.key.pub --buyer-pubkey buyer.pub
+decision: skipped (prescreen opt-out; verified against inputs)
+v1: hashes ok, 1 valid approval(s), 3770d34dc682363c022560d177fadc8fae648f03cd4c95c6da5a60e6445fc068
+v1: buyer co-signature verified, key 1a6c37077be43fbf
+cr-001: chain ok, 1 valid approval(s), 76cea9d57fd7270772281ca7046aa3f7e2adf0f779bee89d5f08d11fcc947e8a
+cr-001: buyer co-signature verified
+PASS
+```
 
 The protocol answers one question: *given a directory of files, did this named
 person approve these exact bytes, and has anything changed since?* The scope
 hash covers the price and the definition of done, so changing either breaks
-every existing signature until someone signs again.
-
-## Why this is not a product
-
-Written down here because it is the most useful thing in this repository, and
-because it is easy to forget.
-
-- **The category is already occupied, and by cheaper things.** Four live tools
-  (ScopeCtrl, Fenscope, Clovert, ScopeShield) do the same pitch: client asks for
-  extra work, you get an AI-drafted change order in 60 seconds. All of them have
-  zero setup. This one requires a CLI, a keypair, and an approvals directory. In
-  that category, cryptographic rigor is friction, not a feature. Their existence
-  and positioning were checked in December 2026; their traction was not.
-- **The layer above is occupied too.** in-toto and SLSA own software supply
-  chains; Hedera, EQTY Lab, and zCloak's Agent Trust Protocol own cryptographic
-  proof of agent actions. Their buyer is enterprise security, with a six-month
-  procurement cycle and no interest in a command-line tool.
-- **Cryptographic strength is not legal strength.** Under eIDAS this is at best
-  a simple electronic signature: the key is under sole control and the artifact
-  is tamper-evident, but there is no identity binding and no qualified
-  certificate. Legally it is the same tier as clicking "I agree" in DocuSign —
-  and DocuSign is easier to explain to a judge.
-- **The gap is empty because nobody wants it.** The only buyer who needs
-  non-repudiation is one facing a dispute large enough to litigate; at that size
-  they already have lawyers and a real SOW. At the size where a freelancer would
-  use this, a PDF is enough. An unoccupied position is usually unoccupied for a
-  reason.
-- **It is not yet a format.** There are two implementations, Go and Rust, and
-  both were written by the same person. Interoperability between them proves the
-  spec is unambiguous; it does not prove anyone else wants it.
-
-So: keep it as a format. A spec that can be checked with `shasum` is worth more
-than a product that cannot find a buyer. This is close to free in code, but not
-literally free — the two implementations still have to stay byte-compatible.
+every existing signature until someone signs again. The format, canonical JSON
+rules, and a test vector you can check with `shasum` alone are in
+[SPEC.md](SPEC.md) (`draft v1`, published 2026-12-09).
 
 ## What the protocol does
 
 - A frozen version is a directory plus `SHA256SUMS`.
 - The **scope hash** is SHA-256 over the exact bytes of that manifest.
-- An **approval** is an Ed25519 signature over the scope hash, the signer's
-  role and name, and a timestamp.
+- An **approval** is an Ed25519 signature over an ordered JSON payload: the
+  scope hash, the signer's role and name, a timestamp, and the signer's `key_id`.
 - A **buyer co-signature** is the same object signed with the client's own key,
-  which never leaves their machine.
+  which never leaves their machine. Pinning it with `--buyer-pubkey` makes
+  `check` fail without it.
 - A **change** is a new version whose `brief.md` carries the previous hash. The
   link is inside the manifest, so it is covered by the change's own signature.
 
-Full format, canonical JSON rules, and a test vector checkable without this
-software: [SPEC.md](SPEC.md).
+## Try it
+
+```sh
+cargo install --git https://github.com/C1-run/touchstone
+mkdir demo && cd demo
+touchstone init acme
+touchstone keygen --out op.key
+touchstone scope init acme
+```
+
+`init` writes `touchstone/acme/intake.json`, `evidence.jsonl`, `NOTES.md`, and
+`scope.json`. Edit `touchstone/acme/scope.json` — it must have an `outcome`, at
+least one `in_scope` item, and at least one `acceptance_checks` item. Money is a
+decimal string, not a float; a `quote` is rendered into `brief.md`, so the price
+is inside the signed bytes. Then:
+
+```sh
+$ touchstone scope freeze acme --no-prescreen
+3770d34dc682363c022560d177fadc8fae648f03cd4c95c6da5a60e6445fc068
+
+$ touchstone approve acme --key op.key --role operator --name "C1 operator"
+C1 operator approved v1 3770d34dc682363c022560d177fadc8fae648f03cd4c95c6da5a60e6445fc068
+
+$ touchstone check acme --pubkey op.key.pub
+decision: skipped (prescreen opt-out; verified against inputs)
+v1: hashes ok, 1 valid approval(s), 3770d34dc682363c022560d177fadc8fae648f03cd4c95c6da5a60e6445fc068
+PASS
+```
+
+`prescreen` is an **optional authoring aid**, not part of the signed bytes. If
+you want it, fill `buyer`, `problem`, `workaround`, `fatal_assumption`,
+`outcome`, confidence ≥3 and two dated evidence items (one supporting, one
+opposing), then run `touchstone prescreen acme` before freezing. Without
+`--no-prescreen`, `scope freeze` still requires a `proceed` verdict. The opt-out
+writes `verdict: "skipped"` into `decision.json` — it never fakes a `proceed`,
+and `check` re-derives that record from `intake.json` + `evidence.jsonl`.
+
+### The buyer co-signs in a browser
+
+```sh
+$ touchstone buyer-request acme --key op.key --out request.json
+request.json
+$ touchstone buyer-page --request request.json --out sign.html
+sign.html
+```
+
+Send `sign.html` to the client. They open it by double-click, read the scope,
+type their name and click Approve. The page re-computes every hash and
+re-verifies the operator's signature before enabling the button, then offers
+`approval.json`, `buyer.pub`, and their private `buyer.key` as downloads. No
+server, no CDN, no upload. Back on your machine:
+
+```sh
+$ touchstone import-approval acme --file approval.json --pubkey buyer.pub
+./touchstone/acme/scope/v1/approvals/2026-12-09T09-32-54Z-buyer-imported-real-buyer.json
+$ touchstone check acme --pubkey op.key.pub --buyer-pubkey buyer.pub
+decision: skipped (prescreen opt-out; verified against inputs)
+v1: hashes ok, 1 valid approval(s), 3770d34dc682363c022560d177fadc8fae648f03cd4c95c6da5a60e6445fc068
+v1: buyer co-signature verified, key 1a6c37077be43fbf
+PASS
+```
+
+`buyer-sign --request --key --name --out` is the CLI equivalent; it accepts the
+browser's JWK `buyer.key`.
+
+**Browser requirements.** The page uses WebCrypto Ed25519
+(`generateKey`/`importKey`/`sign`/`verify`). Per MDN browser-compat-data the
+first supporting versions are Chrome/Edge **137**, Firefox **129**, Safari **17**
+(iOS mirrors Safari); Chrome for Android mirrors Chrome. The page was actually
+clicked through end-to-end on **Chrome 158.0.8127.108 (macOS, `file://`)** on
+2026-12-09: verification banner passed, Approve enabled, `approval.json`
+imported and `check` passed. Firefox and Safari were not exercised here — their
+versions above are compatibility data, not test results.
+
+### A change that adds work
+
+```sh
+$ touchstone change acme --title "add XLSX deliverable" --reason "client request" \
+    --scope-file scope-v2.json --pubkey op.key.pub --buyer-pubkey buyer.pub
+cr-001 76cea9d57fd7270772281ca7046aa3f7e2adf0f779bee89d5f08d11fcc947e8a
+
+$ touchstone check acme --pubkey op.key.pub --buyer-pubkey buyer.pub
+touchstone: cr-001 has no valid approval for its current hash
+```
+
+The new text lands in the two hashed files:
+
+```sh
+$ grep -n "XLSX" touchstone/acme/changes/cr-001/brief.md touchstone/acme/changes/cr-001/acceptance.yaml
+touchstone/acme/changes/cr-001/brief.md:13:- XLSX export
+touchstone/acme/changes/cr-001/brief.md:29:| XLSX export | 1 | 450.00 | 450.00 |
+touchstone/acme/changes/cr-001/brief.md:41:- AC-03: XLSX sha256 equals 9c1f2e...
+touchstone/acme/changes/cr-001/acceptance.yaml:13:    "pass_condition": "XLSX sha256 equals 9c1f2e..."
+```
+
+Then `approve` (defaults to the newest version), a fresh `buyer-request` /
+`buyer-page` or `buyer-sign`, `import-approval`, and `check` again. Full output
+of that final check is the block at the top of this README.
 
 ## What the signature actually covers
 
@@ -67,86 +147,45 @@ A frozen version hashes exactly **three** files:
 | `forbidden.paths` | forbidden path patterns |
 
 `scope.json` is the working draft and is **not** hashed. `proposal.md` inside a
-change directory is **not** hashed either — it holds the change title and reason,
-which are deliberately outside the signed scope.
+change directory is **not** hashed either — it holds the change title and
+reason, which are deliberately outside the signed scope. `decision.json` is
+also context, not a protocol field.
 
 Two consequences that matter:
 
 1. **A `change` must carry the new scope.** Without `--scope-file` the re-frozen
    content is identical to the parent except for the version label and the
    `Previous scope hash:` line, so the buyer would be signing an empty change.
-   The reference CLI now refuses this with `--scope-file is required`. The
-   protocol itself does not forbid such a version; the tool will not produce one.
+   The reference CLI refuses this with `--scope-file is required`. The protocol
+   itself does not forbid such a version; the tool will not produce one.
 2. **There is no attachment mechanism.** To put an XLSX inside the signed bytes,
    write its SHA-256 into a scope text field — for example an acceptance check's
    `pass_condition` — which then lands in `brief.md` and `acceptance.yaml`. The
    XLSX file itself is never hashed by Touchstone.
 
-## What it looks like
-
-The client asks for an XLSX deliverable. The dev writes `scope-v2.json` with a
-new acceptance check whose pass condition contains the file's SHA-256.
-
-```sh
-$ touchstone change acme --title "add XLSX deliverable" --reason "client request" \
-    --scope-file scope-v2.json --pubkey op.key.pub
-cr-001 4f3e6a9c956d8ef3e7c6adf5a9f10798c581cadaa5cea2876f561b39306a80fb
-
-# the new text is inside the two hashed files:
-$ grep deadbeef acme/changes/cr-001/brief.md acme/changes/cr-001/acceptance.yaml
-cr-001/brief.md: - AC-02: XLSX sha256 equals deadbeef...
-cr-001/acceptance.yaml: "pass_condition": "XLSX sha256 equals deadbeef..."
-
-$ touchstone check acme --pubkey op.key.pub
-touchstone: cr-001 has no valid approval for its current hash
-
-$ touchstone approve acme --key op.key --role operator --name "you"
-you approved cr-001 4f3e6a9c956d8ef3e7c6adf5a9f10798c581cadaa5cea2876f561b39306a80fb
-
-$ touchstone buyer-request acme --key op.key --out cr-001.json
-$ touchstone buyer-page --request cr-001.json --out sign.html
-# the client opens sign.html, clicks Approve, sends back approval.json
-
-$ touchstone import-approval acme --file approval.json --pubkey buyer.key.pub
-$ touchstone check acme --pubkey op.key.pub --buyer-pubkey buyer.key.pub
-v1:     hashes ok, 1 valid approval(s), bef977cc...
-cr-001: chain ok, 2 valid approval(s), 4f3e6a9c...
-PASS
-```
-
-The client signs in a browser, on their machine, with a key that never leaves
-it. The page re-hashes every file and re-verifies the operator signature before
-enabling the Approve button, so a tampered packet cannot be signed.
-
 ## Verify without trusting this binary
 
-The scope hash is plain SHA-256 over a manifest:
-
 ```sh
-shasum -a 256 scope/v1/SHA256SUMS
+$ shasum -a 256 touchstone/acme/scope/v1/SHA256SUMS
+3770d34dc682363c022560d177fadc8fae648f03cd4c95c6da5a60e6445fc068  touchstone/acme/scope/v1/SHA256SUMS
 ```
 
 If that does not equal the hash in the approval file, the approval is stale —
-regardless of what any tool says. That property is the whole point, and it is
-why the verifier is not allowed to be a black box.
+regardless of what any tool says. [SPEC.md §9](SPEC.md) has a fixed test vector
+you can reproduce with `printf | shasum -a 256` and no Touchstone install.
 
-Artifacts are byte-compatible with the Go implementation of the same protocol:
-each implementation's `check` passes on the other's engagements. That proves the
-spec is unambiguous, not that anyone else uses it.
+Artifacts are byte-compatible with a separate Go implementation of the same
+protocol: each implementation's `check` passes on the other's engagements. Both
+implementations were written by the same person, so this proves the spec is
+unambiguous, **not** that anyone else wants the format.
 
 ## Reference implementation
 
-```sh
-cargo install --path cli
-```
-
-No network, no daemon, no database. Everything is files in a directory. Thirteen
-commands: `init`, `intake`, `evidence`, `prescreen`, `scope`, `keygen`,
+No network, no daemon, no database. Everything is files in a directory.
+Thirteen commands: `init`, `intake`, `evidence`, `prescreen`, `scope`, `keygen`,
 `approve`, `change`, `buyer-request`, `buyer-sign`, `import-approval`,
-`buyer-page`, `check`.
-
-`check` is the product — everything else exists to produce something `check` can
-verify.
+`buyer-page`, `check`. `check` is the point — everything else exists to produce
+something `check` can verify.
 
 A historical pilot spec (not part of this repository) uses five authoring
 commands — `agent-input`, `invite`, `handoff`, `dispute`, `report` — that are not
@@ -161,41 +200,62 @@ in this artifact. It cannot be run with this binary and is not a supported path.
 - **It does not verify identity.** `key_id` is a fingerprint, not a person.
 - **It does not hash attachments.** See "What the signature actually covers".
 - **It does not run code, deploy, or call an LLM.**
-- **The Linux binary has never been executed on Linux** by its author.
 
-## Stop condition
+## Why this is not a product
 
-A format lives or dies by adoption, not by stars and not by revenue.
-**Sixty days after publication: if there is no external reimplementation, no
-issue from anyone other than the author, and no documented real use, archive the
-repository and stop.** Published 2026-12-09, so the review date is **2027-02-07**.
-Both current implementations come from one person, so "two implementations" is
-not yet evidence of a format.
+Kept here because it is the most useful conclusion in this repository:
+
+- **The category is occupied by cheaper things.** At least three live tools —
+  Fenscope, ScopeCtrl, Crept — pitch an AI-drafted change order in about a
+  minute with zero setup. This one needs a CLI, a keypair, and an approvals
+  directory. Their existence and positioning were checked in December 2026;
+  their traction was not.
+- **The layer above is occupied too.** in-toto/SLSA own software supply chains;
+  Hedera ProveAI, EQTY Lab, and zCloak's Agent Trust Protocol own cryptographic
+  proof of agent actions. Their buyer is enterprise security, not a CLI user.
+- **Cryptographic strength is not legal strength.** Under eIDAS this is at best
+  a simple electronic signature: no identity binding, no qualified
+  certificate — the same tier as clicking "I agree" in DocuSign, and harder to
+  explain to a judge.
+- **The gap is empty because nobody pays there.** At freelancer-scale disputes
+  a PDF wins; at litigation scale the client already has lawyers and a real SOW.
+- **It is not yet a format.** Two implementations, one author, no external
+  reimplementation. Close to free to keep, but not literally costless: the two
+  implementations must stay byte-compatible.
+
+## Status and stop condition
+
+Version 0.1.0. **28 tests** — 20 protocol tests in `core/tests/`, 6 unit tests
+in `core/src`, 2 buyer-page tests in `cli/tests/`; there are no doc tests.
+`cargo clippy --workspace --all-targets -- -D warnings` and
+`cargo fmt --all -- --check` are clean. Dependencies: `serde`, `serde_json`,
+`sha2`, `ed25519-dalek`; CLI parsing, hex, and RFC 3339 are implemented locally.
+
+**Verification record (2026-12-09):** an independent reviewer built and ran the
+repository on Linux — 26/26 tests passed at that revision, clippy clean, README
+commands executed verbatim, the `cargo install --git` line worked, and the §9
+test vector matched. On macOS, the CLI was run end-to-end through a browser
+co-signature and a version chain as shown above. The suite grew to 28 tests when
+the prescreen opt-out was added that day.
+
+A format lives or dies by adoption, not by stars or revenue. **Sixty days after
+publication: if there is no external reimplementation, no issue from anyone
+other than the author, and no documented real use, archive the repository and
+stop.** Published 2026-12-09, so the review date is **2027-02-07**.
 
 ## Layout
 
 ```
 core/        the protocol (Rust only): canonical JSON, scope hash, Ed25519, version chain
 core/tests/  protocol tests
-cli/src/     the binary, 13 commands
+cli/src/     the binary, 13 commands, and the page renderer
 cli/assets/  the offline buyer signing page, embedded at compile time
 cli/tests/   buyer-page tests
-docs/        design notes and the Go-to-Rust comparison
 ```
 
 The page assets are presentation, not protocol: `core` contains no HTML or
 JavaScript, and a verifier never needs them. They are compiled into the binary
 with `include_str!` and have no external dependencies, CDN, or build step.
-That is why they are in `cli/` and not in `core/`.
-
-## Status
-
-Version 0.1.0. 26 tests (18 core, 2 CLI, 6 doc), `clippy -D warnings` clean. Dependencies: `serde`,
-`serde_json`, `sha2`, `ed25519-dalek`. CLI parsing, hex, and RFC 3339 are
-implemented locally to keep the dependency surface at four crates.
-
-Design notes and the Go-to-Rust comparison are in
-[docs/rewrite-notes.md](docs/rewrite-notes.md).
 
 ## License
 

@@ -1,8 +1,10 @@
 # Touchstone scope protocol v1
 
-Status: a frozen format, published as a format. There is no service, no pricing,
-and no product behind it. This document is the thing worth keeping; the code in
-this repository is one implementation of it.
+Status: draft v1, published as a format on 2026-12-09. There is no service, no
+pricing, and no product behind it. There is no external implementation yet, so
+"frozen" would overstate its status: the format may change if an independent
+implementer finds an ambiguity. This document is the thing worth keeping; the
+code in this repository is one implementation of it.
 
 This document describes the only part of Touchstone that must be reproduced
 byte-for-byte: how a frozen scope is hashed, how an approval is signed, and how
@@ -42,7 +44,11 @@ whether the work was delivered. Those are human judgments and are out of scope.
 ```
 
 Only files listed in `SHA256SUMS` are covered by the hash. Everything else is
-context and can be edited without invalidating a signature.
+context and can be edited without invalidating a signature. In particular,
+`decision.json` records an optional authoring-stage prescreen; it may say
+`skipped` when the operator bypasses it. It is context, not a protocol field:
+§8 does not require it. The reference CLI additionally re-derives that record
+from `intake.json` and `evidence.jsonl` so it cannot be silently forged.
 
 A frozen version hashes exactly three files: `brief.md`, `acceptance.yaml`, and
 `forbidden.paths`. `scope.json` is the working draft and is not hashed.
@@ -136,8 +142,9 @@ the payload with an ordered structure.
 | `key_id` | first 16 hex chars of the raw 32-byte Ed25519 public key |
 | `signature` | 64-byte Ed25519 signature, lowercase hex, 128 chars |
 
-`key_id` and `signature` are omitted from the signed payload's serialization
-only in the sense that they are not part of it; they are present in the file.
+`signature` is not part of the signed payload; `key_id` **is** part of it (see
+§6). Both fields are present in the file. Step 7 of §8 enforces this by
+requiring `key_id` to match the pinned public key.
 
 ## 6. Signing input
 

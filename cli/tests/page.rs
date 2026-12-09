@@ -176,7 +176,7 @@ fn policy<'a>(
 }
 
 fn approve_v1(root: &Path, slug: &str, key: &KeySet) -> String {
-    let hash = freeze_scope(root, slug).unwrap();
+    let hash = freeze_scope(root, slug, false).unwrap();
     approve_scope(
         root,
         slug,
@@ -271,7 +271,7 @@ fn buyer_page_escapes_script_boundaries() {
         .in_scope
         .push("</script><script>alert(1)</script>".to_string());
     write_scope(root.path(), &slug, &scope).unwrap();
-    let hash = freeze_scope(root.path(), &slug).unwrap();
+    let hash = freeze_scope(root.path(), &slug, false).unwrap();
     approve_scope(
         root.path(),
         &slug,

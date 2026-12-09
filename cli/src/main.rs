@@ -23,7 +23,7 @@ const USAGE_OPEN_CMDS: &str = r#"  touchstone init <slug>                       
   touchstone evidence list <slug>                 list evidence
   touchstone prescreen <slug>                     write decision.json (deterministic)
   touchstone scope init <slug>                    write scope.json from the intake outcome
-  touchstone scope freeze <slug>                  freeze scope/v1 and print its hash
+  touchstone scope freeze <slug> [--no-prescreen]  freeze scope/v1 and print its hash
   touchstone keygen --out <path>                  create an Ed25519 keypair
   touchstone approve <slug> --key --role --name   sign an approval for the scope hash
   touchstone change <slug> --title --reason [--scope-file <path>]
@@ -366,10 +366,13 @@ fn cmd_scope(args: &[String]) -> Result<(), String> {
             )
         }
         "freeze" => {
-            let parsed = parse(&args[1..], &["root"], &[])?;
+            let parsed = parse(&args[1..], &["root"], &["no-prescreen"])?;
             let slug = single_slug(&parsed)?;
             let root = root_path(&parsed);
-            println!("{}", freeze_scope(&root, &slug)?);
+            println!(
+                "{}",
+                freeze_scope(&root, &slug, bool_flag(&parsed, "no-prescreen"))?
+            );
             Ok(())
         }
         other => Err(format!("unknown scope action {:?}", other)),

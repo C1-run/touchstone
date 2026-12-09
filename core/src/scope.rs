@@ -1,7 +1,7 @@
 use crate::jsonutil::{go_pretty, go_string};
 use crate::keys::{has_valid_approval, has_valid_buyer_approval, sign_approval};
 use crate::model::{Approval, Scope};
-use crate::prescreen::{prescreen, record};
+use crate::prescreen::{prescreen, prescreen_skipped, record, render_decision};
 use crate::store::*;
 use ed25519_dalek::{SigningKey, VerifyingKey};
 use std::fs;
@@ -313,11 +313,26 @@ pub fn write_scope_version(
     write_sum_file(dir, &names)
 }
 
-pub fn freeze_scope(root: &Path, slug: &str) -> Result<String, String> {
+/// `skip_prescreen` writes an explicit `skipped` decision instead of demanding
+/// a `proceed` verdict. The prescreen is an authoring aid, not part of the
+/// signed bytes; making it optional lets a first-time user sign a scope without
+/// filling in research fields they may not have.
+pub fn freeze_scope(root: &Path, slug: &str, skip_prescreen: bool) -> Result<String, String> {
+    if skip_prescreen {
+        let intake = read_intake(root, slug)?;
+        let evidence = read_evidence(root, slug)?;
+        let decision = prescreen_skipped();
+        write_decision_record(root, slug, &record(slug, &intake, &evidence, &decision))?;
+        write_atomic(
+            &decision_path(root, slug),
+            render_decision(slug, &intake, &evidence, &decision).as_bytes(),
+            0o644,
+        )?;
+    }
     let decision = read_decision_record(root, slug)?;
-    if decision.verdict != "proceed" {
+    if decision.verdict != "proceed" && decision.verdict != "skipped" {
         return Err(format!(
-            "cannot freeze scope: decision is {:?}, not proceed",
+            "cannot freeze scope: decision is {:?}, not proceed (use --no-prescreen to skip the prescreen)",
             decision.verdict
         ));
     }
@@ -540,7 +555,11 @@ pub fn check_scope(
     let intake = read_intake(root, slug)?;
     let evidence = read_evidence(root, slug)?;
     let stored = read_decision_record(root, slug)?;
-    let expected = record(slug, &intake, &evidence, &prescreen(&intake, &evidence));
+    let expected = if stored.verdict == "skipped" {
+        record(slug, &intake, &evidence, &prescreen_skipped())
+    } else {
+        record(slug, &intake, &evidence, &prescreen(&intake, &evidence))
+    };
     let stored_json = go_string(&stored).map_err(|e| e.to_string())?;
     let expected_json = go_string(&expected).map_err(|e| e.to_string())?;
     if stored_json != expected_json {
@@ -552,10 +571,13 @@ pub fn check_scope(
     if md_verdict != stored.verdict {
         return Err("decision.md verdict does not match decision.json".to_string());
     }
-    if stored.verdict != "proceed" {
-        return Err(format!("decision is {:?}, not proceed", stored.verdict));
+    match stored.verdict.as_str() {
+        "proceed" => lines.push("decision: proceed (verified against inputs)".to_string()),
+        "skipped" => {
+            lines.push("decision: skipped (prescreen opt-out; verified against inputs)".to_string())
+        }
+        other => return Err(format!("decision is {:?}, not proceed", other)),
     }
-    lines.push("decision: proceed (verified against inputs)".to_string());
 
     let v1_dir = version_dir(root, slug, "v1")?;
     let v1_hash = verify_sum_file(&v1_dir)?;
