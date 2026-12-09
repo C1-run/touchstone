@@ -170,8 +170,9 @@ It is a historical pilot document, not a supported path for this artifact.
 A format lives or dies by adoption, not by stars and not by revenue.
 **Sixty days after publication: if there is no external reimplementation, no
 issue from anyone other than the author, and no documented real use, archive the
-repository and stop.** Both current implementations come from one person, so
-"two implementations" is not yet evidence of a format.
+repository and stop.** Published 2026-12-09, so the review date is **2027-02-07**.
+Both current implementations come from one person, so "two implementations" is
+not yet evidence of a format.
 
 ## Layout
 
