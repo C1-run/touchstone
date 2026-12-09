@@ -196,8 +196,10 @@ $ shasum -a 256 touchstone/acme/scope/v1/SHA256SUMS
 ```
 
 If that does not equal the hash in the approval file, the approval is stale —
-regardless of what any tool says. [SPEC.md §9](SPEC.md) has a fixed test vector
-you can reproduce with `printf | shasum -a 256` and no Touchstone install.
+regardless of what any tool says. [SPEC.md](SPEC.md) has two fixed vectors you
+can reproduce without Touchstone: §9 (scope hash, `printf | shasum -a 256`) and
+§10 (a deterministic Ed25519 approval with key, payload, and signature). They
+are what make the format implementable by someone who has never seen this code.
 
 Artifacts are byte-compatible with a separate Go implementation of the same
 protocol: each implementation's `check` passes on the other's engagements. Both
@@ -252,7 +254,7 @@ table above makes the same point with projects that have real adoption:
 
 ## Status and stop condition
 
-Version 0.1.0. **28 tests** — 20 protocol tests in `core/tests/`, 6 unit tests
+Version 0.1.0. **29 tests** — 21 protocol tests in `core/tests/`, 6 unit tests
 in `core/src`, 2 buyer-page tests in `cli/tests/`; there are no doc tests.
 `cargo clippy --workspace --all-targets -- -D warnings` and
 `cargo fmt --all -- --check` are clean. Dependencies: `serde`, `serde_json`,
@@ -264,8 +266,8 @@ commands executed verbatim, the `cargo install --git` line worked, and the §9
 test vector matched. On macOS, the CLI was run end-to-end through a browser
 co-signature and a version chain as shown above; the `cargo install --git` line
 was re-checked after the changes below and `scope freeze --no-prescreen` ran
-from the installed binary. The suite grew to 28 tests when the prescreen opt-out
-was added that day. The implementation and documentation were produced with AI
+from the installed binary. The suite grew to 29 tests when the prescreen opt-out
+and the fixed approval-signature vector were added that day. The implementation and documentation were produced with AI
 assistance and reviewed and verified by the author.
 
 A format lives or dies by adoption, not by stars or revenue. **Sixty days after

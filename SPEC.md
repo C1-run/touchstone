@@ -235,7 +235,47 @@ printf '%s\n' \
 If your implementation produces a different hash for this input, it is not
 interoperable, and no amount of passing internal tests will change that.
 
-## 10. What this protocol does not do
+## 10. Approval signature vector
+
+A second vector fixes the signing side. It uses the 32-byte seed
+`0101010101010101010101010101010101010101010101010101010101010101` (raw RFC 8032
+seed, not a JWK). The derived raw public key and its first 16 hex chars are:
+
+```
+public:  8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c
+key_id:  8a88e3dd7409f195
+```
+
+The exact signed bytes (compact canonical JSON, field order as in §6):
+
+```
+{"slug":"vector-01","version":"v1","hash":"656a91c5f5117239c2613741bc3fb8f71874dbc2531fdec89c635c1e5878613d","role":"operator","name":"Test Signer","at":"2026-12-09T00:00:00Z","approved":true,"key_id":"8a88e3dd7409f195"}
+```
+
+The expected 64-byte signature, lowercase hex:
+
+```
+a1039ac1d1759a32f8899d3cdc0635cc9a1527690bc1608a77f2f5c674b461275a7f2a60414b90c17c2c6b9d78a3053d7865e0c554fb34ae825c3079ace5a906
+```
+
+An approval file using this vector must pass §8 step 4 with the public key
+pinned. Any RFC 8032 implementation should reproduce the signature; the Rust
+reference implementation has a permanent test for it. This check needs no
+Touchstone binary — for example, with Node.js 18+ and no packages:
+
+```js
+const crypto = require('node:crypto');
+const key = crypto.createPrivateKey({
+  key: Buffer.concat([
+    Buffer.from('302e020100300506032b657004220420', 'hex'),
+    Buffer.alloc(32, 1)
+  ]),
+  format: 'der', type: 'pkcs8'
+});
+// sign the exact JSON line above as UTF-8 with Ed25519 and compare hex.
+```
+
+## 11. What this protocol does not do
 
 - It is not a contract. It is evidence of what two parties said at a moment.
   Whether that is enforceable depends on the agreement around it, not on this

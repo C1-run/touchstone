@@ -307,6 +307,27 @@ fn decision_tamper() {
 }
 
 #[test]
+fn approval_signature_vector() {
+    // Fixed in SPEC.md §10 so a third-party implementation can check its
+    // canonical JSON and Ed25519 signing without this binary.
+    let approval: touchstone_core::model::Approval = serde_json::from_str(
+        r#"{"slug":"vector-01","version":"v1","hash":"656a91c5f5117239c2613741bc3fb8f71874dbc2531fdec89c635c1e5878613d","role":"operator","name":"Test Signer","at":"2026-12-09T00:00:00Z","approved":true,"key_id":"8a88e3dd7409f195","signature":"a1039ac1d1759a32f8899d3cdc0635cc9a1527690bc1608a77f2f5c674b461275a7f2a60414b90c17c2c6b9d78a3053d7865e0c554fb34ae825c3079ace5a906"}"#,
+    )
+    .unwrap();
+    let raw = touchstone_core::jsonutil::hex_decode(
+        "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+    )
+    .unwrap();
+    let bytes: [u8; 32] = raw.try_into().unwrap();
+    let key = ed25519_dalek::VerifyingKey::from_bytes(&bytes).unwrap();
+    assert!(touchstone_core::keys::verify_approval(&key, "8a88e3dd7409f195", &approval).is_ok());
+
+    let mut tampered = approval.clone();
+    tampered.name = "Other Signer".to_string();
+    assert!(touchstone_core::keys::verify_approval(&key, "8a88e3dd7409f195", &tampered).is_err());
+}
+
+#[test]
 fn no_prescreen_freeze_is_explicit_and_verifiable() {
     // A first-time user who only wants to sign a scope should not have to fill
     // in buyer research fields. The opt-out must be visible in decision.json,
