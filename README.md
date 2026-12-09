@@ -148,11 +148,9 @@ commands: `init`, `intake`, `evidence`, `prescreen`, `scope`, `keygen`,
 `check` is the product — everything else exists to produce something `check` can
 verify.
 
-The private pilot spec (`founder/touchstone-claude-pilot-spec.md`, not part of
-this repository) uses five authoring commands — `agent-input`, `invite`,
-`handoff`, `dispute`, `report` — that live in `pro/`. It requires the default
-build with those features enabled, and cannot be run with the open build above.
-It is a historical pilot document, not a supported path for this artifact.
+A historical pilot spec (not part of this repository) uses five authoring
+commands — `agent-input`, `invite`, `handoff`, `dispute`, `report` — that are not
+in this artifact. It cannot be run with this binary and is not a supported path.
 
 ## What this does not do
 
@@ -177,25 +175,22 @@ not yet evidence of a format.
 ## Layout
 
 ```
-core/    the protocol: canonical JSON, scope hash, Ed25519 approvals, version chain
-cli/     the binary (thirteen commands)
-pro/     authoring aids (reports, OpenSpec overlay, dispute packets), local only
-docs/    design notes and the Go-to-Rust comparison
+core/        the protocol (Rust only): canonical JSON, scope hash, Ed25519, version chain
+core/tests/  protocol tests
+cli/src/     the binary, 13 commands
+cli/assets/  the offline buyer signing page, embedded at compile time
+cli/tests/   buyer-page tests
+docs/        design notes and the Go-to-Rust comparison
 ```
 
-`core` and `cli` are the published artifact. `pro/` is local-only and will not be
-published; it is opinionated and not part of the format. The OpenSpec overlay
-lives there and is arguably the one piece with a possible audience — if that
-turns out to be true, it is a separate decision that needs its own evidence.
-Build without it:
-
-```sh
-cargo build -p touchstone --no-default-features
-```
+The page assets are presentation, not protocol: `core` contains no HTML or
+JavaScript, and a verifier never needs them. They are compiled into the binary
+with `include_str!` and have no external dependencies, CDN, or build step.
+That is why they are in `cli/` and not in `core/`.
 
 ## Status
 
-Version 0.1.0. 33 tests, `clippy -D warnings` clean. Dependencies: `serde`,
+Version 0.1.0. 26 tests (18 core, 2 CLI, 6 doc), `clippy -D warnings` clean. Dependencies: `serde`,
 `serde_json`, `sha2`, `ed25519-dalek`. CLI parsing, hex, and RFC 3339 are
 implemented locally to keep the dependency surface at four crates.
 

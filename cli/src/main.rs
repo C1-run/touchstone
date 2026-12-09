@@ -546,7 +546,7 @@ fn cmd_buyer_page(args: &[String]) -> Result<(), String> {
     let request_path = flag(&parsed, "request").ok_or("--request is required")?;
     let out = flag(&parsed, "out").ok_or("--out is required")?;
     let request = touchstone_core::buyer::load_request(Path::new(request_path))?;
-    let html = touchstone_core::buyer::render_page(&request)?;
+    let html = touchstone::page::render_page(&request)?;
     write_atomic(Path::new(out), html.as_bytes(), 0o644)?;
     println!("{}", out);
     Ok(())
