@@ -235,8 +235,11 @@ in `core/src`, 2 buyer-page tests in `cli/tests/`; there are no doc tests.
 repository on Linux — 26/26 tests passed at that revision, clippy clean, README
 commands executed verbatim, the `cargo install --git` line worked, and the §9
 test vector matched. On macOS, the CLI was run end-to-end through a browser
-co-signature and a version chain as shown above. The suite grew to 28 tests when
-the prescreen opt-out was added that day.
+co-signature and a version chain as shown above; the `cargo install --git` line
+was re-checked after the changes below and `scope freeze --no-prescreen` ran
+from the installed binary. The suite grew to 28 tests when the prescreen opt-out
+was added that day. The implementation and documentation were produced with AI
+assistance and reviewed and verified by the author.
 
 A format lives or dies by adoption, not by stars or revenue. **Sixty days after
 publication: if there is no external reimplementation, no issue from anyone
