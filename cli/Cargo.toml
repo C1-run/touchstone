@@ -1,0 +1,15 @@
+[package]
+name = "touchstone"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Freeze a scope, sign it, and let the buyer co-sign it"
+
+[[bin]]
+name = "touchstone"
+path = "src/main.rs"
+
+[dependencies]
+touchstone-core = { path = "../core" }
+ed25519-dalek = "2"
+serde_json = "1"

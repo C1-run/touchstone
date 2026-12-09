@@ -1,0 +1,6 @@
+/target/
+*.key
+*.pub
+*.pem
+.env
+.env.*
